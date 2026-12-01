@@ -11,7 +11,7 @@ import secrets
 import subprocess
 import sys
 
-from rpaste_common import SUPPORTED_AGENTS
+from rpaste_common import CLIPBOARD_ONLY_AGENTS, SUPPORTED_AGENTS
 
 SOURCE_VARIABLES = (
     "RPASTE_SOCKET",
@@ -127,6 +127,22 @@ def paste_text(pane, text):
         )
 
 
+def path_reference(agent, image):
+    """Claude Code and Codex attach a quoted path; Antigravity takes an @ mention."""
+    if agent in CLIPBOARD_ONLY_AGENTS:
+        return f"@{image} ".encode()
+    return json.dumps(str(image), ensure_ascii=False).encode()
+
+
+def native_available(registration, environment):
+    """Whether Ctrl+V would reach a clipboard that holds the staged image."""
+    if registration.get("native_local"):
+        return not (
+            environment.get("SSH_CONNECTION") or environment.get("RPASTE_SOCKET")
+        )
+    return bool(registration.get("native_state"))
+
+
 def paste_native(bridge, pane, registration, image, environment):
     if registration.get("native_local"):
         if environment.get("SSH_CONNECTION") or environment.get("RPASTE_SOCKET"):
@@ -233,10 +249,16 @@ def main():
             result.stdout.decode("utf-8")
             paste_text(args.pane, result.stdout)
             return
-        if method == "path":
-            paste_text(args.pane, json.dumps(str(image), ensure_ascii=False).encode())
-        else:
+        agent = registration.get("agent")
+        # Antigravity never turns pasted text into an attachment, so its panes
+        # use the private clipboard whenever the launcher prepared one.
+        if method == "native" or (
+            agent in CLIPBOARD_ONLY_AGENTS
+            and native_available(registration, environment)
+        ):
             paste_native(bridge, args.pane, registration, image, environment)
+        else:
+            paste_text(args.pane, path_reference(agent, image))
 
 
 if __name__ == "__main__":

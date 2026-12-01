@@ -5,7 +5,12 @@ from pathlib import Path
 
 MAX_IMAGE = 64 * 1024 * 1024
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-SUPPORTED_AGENTS = frozenset(("claude", "codex"))
+SUPPORTED_AGENTS = frozenset(("agy", "claude", "codex"))
+# Antigravity attaches images only from its clipboard. It keeps pasted text
+# verbatim, so a staged path is delivered to it as an @ file mention.
+CLIPBOARD_ONLY_AGENTS = frozenset(("agy",))
+# Antigravity declines clipboard images while any of these marks an SSH session.
+SSH_SESSION_VARIABLES = ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY")
 
 
 def find_executable(names, excluded=()):

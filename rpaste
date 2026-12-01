@@ -730,7 +730,7 @@ Commands:
 
 Workflow:
   1. Connect with rssh user@host (or use existing reverse SSH access).
-  2. Start Claude Code or Codex inside tmux; copy an image locally.
+  2. Start Claude Code, Codex, or Antigravity inside tmux; copy an image locally.
   3. Ctrl+V uses @rpaste-method; prefix+v forces path; prefix+V forces native.
   Native support is optional: dotfiles/install.sh --rpaste-native, restart agent.
 EOF

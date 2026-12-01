@@ -1,6 +1,7 @@
 # rpaste
 
-Paste clipboard images into Claude Code and Codex inside tmux over SSH.
+Paste clipboard images into Claude Code, Codex, and Antigravity (`agy`) inside
+tmux over SSH.
 
 **Path** delivery pastes a quoted image path through tmux's bracketed-paste
 support. **Native** delivery publishes the image to the agent's private
@@ -27,7 +28,8 @@ clipboard settings apply only to the agent process. Path delivery works
 when the optional native tools are absent.
 
 Open a new shell or source your shell configuration after installation.
-Start new Claude/Codex sessions so their launchers register the tmux panes.
+Start new Claude/Codex/Antigravity sessions so their launchers register the
+tmux panes.
 Existing agent sessions support path delivery; native delivery needs a restart.
 
 ## Connect and paste
@@ -46,8 +48,8 @@ commands, scp, and configuration queries use the native client unchanged.
 Set `RPASTE_AUTO=0` to disable automatic tunneling for a connection. `rssh` remains
 available as an explicit tunnel launcher.
 
-On the remote, attach to tmux and launch `claude` or `codex` normally. Copy an
-image locally, then use:
+On the remote, attach to tmux and launch `claude`, `codex`, or `agy` normally.
+Copy an image locally, then use:
 
 | Key | Delivery |
 | --- | --- |
@@ -62,8 +64,11 @@ tmux set -g @rpaste-method native
 tmux set -g @rpaste-method path
 ```
 
-Text clipboard contents are pasted as text. Other panes retain their normal
-Ctrl+V behavior. Delivery targets the originating pane and reads the environment
+Antigravity attaches images only from its clipboard and keeps pasted text
+verbatim. Its panes therefore use native delivery whenever the launcher
+prepared a private clipboard, and otherwise receive the staged path as an
+`@path` file mention for the agent to open. Text clipboard contents are pasted
+as text. Other panes retain their normal Ctrl+V behavior. Delivery targets the originating pane and reads the environment
 of the client that pressed the key. Reattaching from another machine updates the
 source without restarting the agent. Simultaneous clients have separate tunnels;
 native clipboards belong to individual panes.
@@ -100,6 +105,7 @@ rpaste pull [user@host]             # Fetch an image and print its immutable pat
 rpaste local                       # Stage this machine's clipboard
 rpaste run -- codex                 # Explicit launcher
 rpaste run -- claude
+rpaste run -- agy
 rpaste clean 10                     # Retain the ten newest staged images
 ```
 
@@ -122,7 +128,7 @@ are absent. Core tests use temporary files and isolated tmux servers. They do no
 agents, submit model requests, or alter the desktop clipboard.
 
 For live acceptance, copy a screenshot and try Prefix+v and Prefix+Shift+V in
-both agents. Confirm that an image attaches, an existing draft survives, and the
+each agent. Confirm that an image attaches, an existing draft survives, and the
 prompt is not submitted. Each CLI update needs this check because the agent UI
 is outside rpaste's control. Test macOS native injection on macOS; Linux tests
 cannot validate it.

@@ -19,6 +19,7 @@ import zlib
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
 
+import rpaste_agent
 import rpaste_display
 import rpaste_image
 import rpaste_tmux
@@ -293,6 +294,25 @@ class DeliveryTests(ScratchTest):
         ), patch.object(os, "kill", side_effect=ProcessLookupError):
             self.assertIsNone(rpaste_tmux.pane_agent("%0"))
 
+    def test_antigravity_receives_a_file_mention_instead_of_a_quoted_path(self):
+        image = Path("/tmp/clipboard-abc.png")
+        self.assertEqual(
+            rpaste_tmux.path_reference("agy", image), b"@/tmp/clipboard-abc.png "
+        )
+        for agent in ("claude", "codex"):
+            self.assertEqual(
+                rpaste_tmux.path_reference(agent, image), b'"/tmp/clipboard-abc.png"'
+            )
+
+    def test_antigravity_uses_a_private_clipboard_when_one_is_registered(self):
+        remote = {"SSH_CONNECTION": "source 1 remote 22"}
+        self.assertTrue(
+            rpaste_tmux.native_available({"native_state": "/state"}, remote)
+        )
+        self.assertFalse(rpaste_tmux.native_available({"native_local": True}, remote))
+        self.assertTrue(rpaste_tmux.native_available({"native_local": True}, {}))
+        self.assertFalse(rpaste_tmux.native_available({"agent": "agy"}, {}))
+
     def test_remote_client_does_not_paste_from_a_local_agents_clipboard(self):
         with patch.object(rpaste_tmux, "tmux") as tmux, self.assertRaisesRegex(
             RuntimeError, "from SSH"
@@ -305,6 +325,42 @@ class DeliveryTests(ScratchTest):
                 {"SSH_CONNECTION": "source 1 remote 22"},
             )
         tmux.assert_not_called()
+
+
+class LaunchTests(ScratchTest):
+    def launch(self, agent):
+        launched = {}
+        session = dict(
+            TMUX="/tmp/tmux-1/default,1,0",
+            TMUX_PANE="%3",
+            SSH_CONNECTION="source 1 remote 22",
+            SSH_CLIENT="source 1 22",
+            SSH_TTY="/dev/pts/1",
+        )
+        with patch.dict(os.environ, session), patch.object(
+            rpaste_agent,
+            "native_environment",
+            side_effect=lambda state, env: dict(env, RPASTE_NATIVE_STATE=state),
+        ), patch.object(
+            os, "execvpe", side_effect=lambda file, args, env: launched.update(env)
+        ), patch.object(subprocess, "run") as run, patch.object(
+            sys, "argv", ["rpaste_agent.py", str(self.root), agent]
+        ):
+            rpaste_agent.main()
+        registration = json.loads(run.call_args.args[0][-1])
+        self.assertEqual(registration["agent"], agent)
+        self.assertIn("native_state", registration)
+        return launched
+
+    def test_antigravity_native_launch_hides_the_ssh_session(self):
+        launched = self.launch("agy")
+        for key in ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"):
+            self.assertNotIn(key, launched)
+        self.assertIn("RPASTE_NATIVE_STATE", launched)
+
+    def test_other_agents_keep_their_ssh_session(self):
+        launched = self.launch("codex")
+        self.assertEqual(launched["SSH_CONNECTION"], "source 1 remote 22")
 
 
 class NativeTests(ScratchTest):
