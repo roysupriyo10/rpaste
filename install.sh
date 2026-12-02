@@ -78,7 +78,7 @@ dep_known() {
 
 dep_label() {
   awk -v name="$1" '$1 == name {
-    for (i = 7; i <= NF; i++) printf "%s%s", $i, (i < NF ? " " : "")
+    for (i = 6; i <= NF; i++) printf "%s%s", $i, (i < NF ? " " : "")
     exit
   }' "$ROOT/deps.table"
 }

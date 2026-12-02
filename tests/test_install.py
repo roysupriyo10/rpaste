@@ -240,6 +240,16 @@ class InstallTests(unittest.TestCase):
                 ]
                 self.assertEqual([p for p in packages if p], expected)
 
+    def test_dependency_labels_are_complete(self):
+        for dependency, label in {
+            "python": "Python 3.9 or newer",
+            "ssh": "OpenSSH client",
+            "tmux": "tmux",
+            "clang": "Apple command-line tools (run: xcode-select --install)",
+        }.items():
+            with self.subTest(dependency=dependency):
+                self.assertEqual(self.call("dep_label", dependency).stdout, label)
+
     def test_failed_package_install_is_reported(self):
         # Every package manager in this environment fails.
         script = (
