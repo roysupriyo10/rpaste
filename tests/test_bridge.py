@@ -18,6 +18,8 @@ import zlib
 
 REPO = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPO))
+# Every agent rpaste ships, whatever this machine has turned on.
+os.environ["RPASTE_AGENTS_DIR"] = str(REPO / "agents")
 
 import rpaste_agent
 import rpaste_display
@@ -48,7 +50,8 @@ def png(color=b"\xff\x00\x00"):
 class ScratchTest(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix="rpaste-test-")
-        self.root = Path(self.directory.name)
+        # macOS reaches its temporary directory through a symlink.
+        self.root = Path(self.directory.name).resolve()
         self.addCleanup(self.directory.cleanup)
 
 

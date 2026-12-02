@@ -11,7 +11,7 @@ import sys
 
 from rpaste_display import clipboard_env, real_xclip
 from rpaste_common import (
-    CLIPBOARD_ONLY_AGENTS,
+    SSH_HIDDEN_AGENTS,
     SSH_SESSION_VARIABLES,
     SUPPORTED_AGENTS,
 )
@@ -71,7 +71,7 @@ def main():
         if prepared:
             environment = prepared
             registration["native_state"] = state
-            if registration["agent"] in CLIPBOARD_ONLY_AGENTS:
+            if registration["agent"] in SSH_HIDDEN_AGENTS:
                 # The private display is local to this host, and tmux resolves
                 # the clipboard source from its client rather than from here.
                 for key in SSH_SESSION_VARIABLES:

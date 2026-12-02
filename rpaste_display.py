@@ -22,7 +22,7 @@ def real_xclip():
     binary = find_executable(("xclip.real", "xclip"), (bridge,))
     if binary:
         return binary
-    raise RuntimeError("xclip is missing; run dotfiles/install.sh")
+    raise RuntimeError("xclip is missing; run rpaste install")
 
 
 def clipboard_env(state):
@@ -57,7 +57,7 @@ def clipboard_env(state):
 
         xvfb = shutil.which("Xvfb")
         if not xvfb:
-            raise RuntimeError("Xvfb is missing; run dotfiles/install.sh")
+            raise RuntimeError("Xvfb is missing; run rpaste install")
         # FamilyWild matches the display chosen by -displayfd. Both Xvfb and
         # its clients read this MIT cookie; TCP access stays disabled.
         authority = root / f"authority-{secrets.token_hex(8)}"

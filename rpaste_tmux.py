@@ -11,7 +11,7 @@ import secrets
 import subprocess
 import sys
 
-from rpaste_common import CLIPBOARD_ONLY_AGENTS, SUPPORTED_AGENTS
+from rpaste_common import CLIPBOARD_ONLY_AGENTS, MENTION_AGENTS, SUPPORTED_AGENTS
 
 SOURCE_VARIABLES = (
     "RPASTE_SOCKET",
@@ -128,8 +128,8 @@ def paste_text(pane, text):
 
 
 def path_reference(agent, image):
-    """Claude Code and Codex attach a quoted path; Antigravity takes an @ mention."""
-    if agent in CLIPBOARD_ONLY_AGENTS:
+    """A quoted path by default; agents set to path_format = mention get @path."""
+    if agent in MENTION_AGENTS:
         return f"@{image} ".encode()
     return json.dumps(str(image), ensure_ascii=False).encode()
 

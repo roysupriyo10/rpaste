@@ -13,7 +13,8 @@ from rpaste_transport import interactive_shell, real_ssh, automatic_ssh
 class ReverseSshTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix="rpaste-ssh-test-")
-        self.root = Path(self.directory.name)
+        # macOS reaches its temporary directory through a symlink.
+        self.root = Path(self.directory.name).resolve()
         self.addCleanup(self.directory.cleanup)
         binaries = self.root / "bin"
         binaries.mkdir()
@@ -83,9 +84,7 @@ class ReverseSshTests(unittest.TestCase):
 
 class AutomaticSshTests(unittest.TestCase):
     def test_ssh_wrapper_is_excluded_when_home_changes(self):
-        wrapper = REPO.parent / ".local/bin/ssh"
-        if not wrapper.exists():
-            self.skipTest("dotfiles wrapper is not present in standalone checkout")
+        wrapper = REPO / "modules/ssh/ssh"
         with tempfile.TemporaryDirectory() as temporary:
             with patch("pathlib.Path.home", return_value=Path(temporary)), patch(
                 "os.get_exec_path", return_value=[str(wrapper.parent), "/usr/bin"]
@@ -133,7 +132,8 @@ class AutomaticSshTests(unittest.TestCase):
 class OlderWaylandSourceTests(unittest.TestCase):
     def setUp(self):
         self.directory = tempfile.TemporaryDirectory(prefix="rpaste-old-source-test-")
-        self.root = Path(self.directory.name)
+        # macOS reaches its temporary directory through a symlink.
+        self.root = Path(self.directory.name).resolve()
         self.addCleanup(self.directory.cleanup)
         client = self.root / "client"
         source = self.root / "source"
@@ -141,7 +141,15 @@ class OlderWaylandSourceTests(unittest.TestCase):
         source.mkdir()
         self.image = self.root / "source.png"
         self.image.write_bytes(png())
+        # The source is always a Linux desktop. Its tools are all replaced, so
+        # no test can read the clipboard of the machine running it.
+        refuse = "#!/bin/sh\necho 'the real clipboard is off limits' >&2\nexit 45\n"
         programs = {
+            source / "uname": "#!/bin/sh\necho Linux\n",
+            source / "pbpaste": refuse,
+            source / "osascript": refuse,
+            source / "pngpaste": refuse,
+            source / "xclip": refuse,
             source
             / "systemctl": '#!/bin/sh\nprintf "WAYLAND_DISPLAY=wayland-test\\nXDG_RUNTIME_DIR=/tmp/rpaste-runtime\\nDISPLAY=:99\\n"\n',
             source

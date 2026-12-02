@@ -21,7 +21,7 @@ def real_ssh():
     # repository wrapper must still be excluded to avoid recursive execution.
     wrappers = (
         Path.home() / ".local/bin/ssh",
-        Path(__file__).resolve().parent.parent / ".local/bin/ssh",
+        Path(__file__).resolve().parent / "modules/ssh/ssh",
     )
     binary = find_executable(("ssh",), wrappers)
     if binary:

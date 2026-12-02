@@ -5,12 +5,56 @@ from pathlib import Path
 
 MAX_IMAGE = 64 * 1024 * 1024
 PNG_SIGNATURE = b"\x89PNG\r\n\x1a\n"
-SUPPORTED_AGENTS = frozenset(("agy", "claude", "codex"))
-# Antigravity attaches images only from its clipboard. It keeps pasted text
-# verbatim, so a staged path is delivered to it as an @ file mention.
-CLIPBOARD_ONLY_AGENTS = frozenset(("agy",))
-# Antigravity declines clipboard images while any of these marks an SSH session.
+# Agents that decline clipboard images in SSH sessions have these removed.
 SSH_SESSION_VARIABLES = ("SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY")
+
+# How each agent receives images, from agents/<name>.conf. install.sh links the
+# agents this machine uses into ~/.config/rpaste/agents; until it has, every
+# agent rpaste ships is on.
+AGENT_SETTINGS = {
+    "delivery": ("path", "clipboard"),
+    "path_format": ("quoted", "mention"),
+    "hide_ssh": ("no", "yes"),
+}
+
+
+def agents_directory():
+    configured = os.environ.get("RPASTE_AGENTS_DIR")
+    if configured:
+        return Path(configured)
+    enabled = Path.home() / ".config/rpaste/agents"
+    if enabled.is_dir():
+        return enabled
+    return Path(__file__).resolve().parent / "agents"
+
+
+def load_agents(directory=None):
+    agents = {}
+    for path in sorted(Path(directory or agents_directory()).glob("*.conf")):
+        settings = {key: values[0] for key, values in AGENT_SETTINGS.items()}
+        for number, line in enumerate(path.read_text().splitlines(), 1):
+            line = line.split("#", 1)[0].strip()
+            if not line:
+                continue
+            key, separator, value = (part.strip() for part in line.partition("="))
+            if not separator or value not in AGENT_SETTINGS.get(key, ()):
+                raise ValueError(f"{path}:{number}: unknown setting {line!r}")
+            settings[key] = value
+        agents[path.stem] = settings
+    return agents
+
+
+AGENTS = load_agents()
+SUPPORTED_AGENTS = frozenset(AGENTS)
+CLIPBOARD_ONLY_AGENTS = frozenset(
+    name for name, agent in AGENTS.items() if agent["delivery"] == "clipboard"
+)
+MENTION_AGENTS = frozenset(
+    name for name, agent in AGENTS.items() if agent["path_format"] == "mention"
+)
+SSH_HIDDEN_AGENTS = frozenset(
+    name for name, agent in AGENTS.items() if agent["hide_ssh"] == "yes"
+)
 
 
 def find_executable(names, excluded=()):

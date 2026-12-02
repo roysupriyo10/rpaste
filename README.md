@@ -10,27 +10,83 @@ Neither submits your prompt.
 
 ## Install
 
-Run the dotfiles installer on your desktop and remote machines:
+Run the installer on your desktops and on the machines where agents run:
 
 ```sh
-~/dotfiles/install.sh
+./install.sh            # set up every module that fits this machine
+./install.sh --check    # report what is missing; change nothing
+./install.sh --list     # show the modules and agents, and what they need
+./install.sh --deps     # show the packages needed here
 ```
 
-The core uses SSH, tmux, Python 3.9+ with its standard library, and your
-source desktop's clipboard command. It has no pip, npm, or Go dependencies.
-There are no architecture-specific binaries to download.
+It installs missing dependencies with pacman, dnf or Homebrew, links rpaste's
+files, checks the result and exits 1 if anything required is still missing.
+`rpaste install` runs the same script. It never edits your shell or tmux
+configuration; load the two hook files from them instead:
 
-The same installer sets up both delivery methods. Linux native delivery uses
-Xvfb and xclip; the installer prefers yay when available. macOS builds a small
-AppKit shim using the installed clang toolchain. For a path-only installation,
-use `RPASTE_NATIVE=0 ~/dotfiles/install.sh`. Native
-clipboard settings apply only to the agent process. Path delivery works
-when the optional native tools are absent.
+```sh
+# .zshrc or .bashrc
+[ -r ~/.config/rpaste/shell.sh ] && . ~/.config/rpaste/shell.sh
+```
 
-Open a new shell or source your shell configuration after installation.
-Start new Claude/Codex/Antigravity sessions so their launchers register the
-tmux panes.
-Existing agent sessions support path delivery; native delivery needs a restart.
+```tmux
+# tmux.conf
+source-file -q ~/.config/rpaste/tmux.conf
+```
+
+The core uses SSH, tmux, and Python 3.9+ with its standard library. It has no
+pip, npm, or Go dependencies, and nothing architecture-specific to download.
+The installer runs on Linux and macOS, including macOS's Bash 3.2.
+
+### Modules
+
+| Module | Needs | Sets up |
+| --- | --- | --- |
+| `core` | Python 3.9+, ssh | `~/.local/bin/rpaste` and the private image store |
+| `ssh` | ssh | `ssh` and `rssh` wrappers; on machines that accept SSH, `AcceptEnv RPASTE_SOCKET` in `/etc/ssh/sshd_config.d/50-rpaste.conf` |
+| `shell` | | `~/.config/rpaste/shell.sh` with the `ssh` function |
+| `tmux` | tmux | `~/.config/rpaste/tmux.conf` with the paste keys |
+| `kitty` | kitty | `kssh`, kitty's ssh kitten with the tunnel |
+| `desktop-linux` | wl-clipboard, xclip | reading a Linux desktop's clipboard |
+| `native-linux` | xclip, Xvfb | a private clipboard per agent pane |
+| `native-macos` | Apple command-line tools | the macOS clipboard library, built here |
+
+Each module lives in `modules/<name>/module.sh`, which declares what it needs
+(from `deps.table`), which files it links and any extra setup or checks. A
+module that doesn't fit a machine, such as `native-macos` on Linux or `kitty`
+where kitty isn't installed, is left out there. `--skip a,b` leaves modules out,
+and `--path-only` leaves out native delivery.
+
+To set up only what you use, declare it in a file:
+
+```text
+modules core ssh shell tmux kitty desktop-linux native-linux native-macos
+agents claude codex agy
+```
+
+```sh
+./install.sh --config ~/dotfiles/install/rpaste.conf
+```
+
+Declared modules that don't fit a machine are skipped there. Agents that are
+no longer declared are turned off on the next run.
+
+### Agents
+
+`agents/<name>.conf` describes how an agent receives images:
+
+| Setting | Values | Meaning |
+| --- | --- | --- |
+| `delivery` | `path` (default), `clipboard` | paste a file path, or always use the private clipboard |
+| `path_format` | `quoted` (default), `mention` | `"/path/image.png"`, or `@/path/image.png` |
+| `hide_ssh` | `no` (default), `yes` | hide SSH variables from agents that refuse clipboard images over SSH |
+
+The installer links the agents in use into `~/.config/rpaste/agents/`. An agent
+file of your own placed there is used too, and the installer leaves it alone.
+
+Open a new shell after installation, and start new Claude/Codex/Antigravity
+sessions so their launchers register the tmux panes. Existing agent sessions
+support path delivery; native delivery needs a restart.
 
 ## Connect and paste
 
@@ -115,7 +171,7 @@ do not replace the desktop image with a text path.
 
 ## Tests
 
-Run from either the dotfiles root or the rpaste repository:
+Run from the repository:
 
 ```sh
 python3 -m unittest discover -s tests -v
@@ -124,8 +180,10 @@ python3 -m unittest discover -s tests -v
 Tests cover Unix socket transfers, concurrency, corrupt and interrupted PNGs,
 client selection, reverse SSH failures, tmux pane targeting, bracketed paste,
 and optional native X11 clipboard isolation. Native tests skip when Xvfb/xclip
-are absent. Core tests use temporary files and isolated tmux servers. They do not launch
-agents, submit model requests, or alter the desktop clipboard.
+are absent. Installer tests use a temporary home, SSH directory and stand-in
+system tools. Core tests use temporary files and isolated tmux servers. They do
+not launch agents, submit model requests, or read or alter the desktop
+clipboard.
 
 For live acceptance, copy a screenshot and try Prefix+v and Prefix+Shift+V in
 each agent. Confirm that an image attaches, an existing draft survives, and the

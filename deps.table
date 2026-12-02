@@ -1,0 +1,15 @@
+# Dependencies the modules can ask for, and how to find and install them.
+#
+#   <name> <check> <pacman> <dnf> <brew> <label...>
+#
+# check   a command that must be on PATH, or a built-in check:
+#           python39 (Python 3.9+), real-xclip (xclip, not rpaste's own shim),
+#           apple-clt (Apple's command-line tools)
+# pacman, dnf, brew   package name there; "-" when it doesn't ship one
+python        python39    python            python3               python       Python 3.9 or newer
+ssh           ssh         openssh           openssh-clients       -            OpenSSH client
+tmux          tmux        tmux              tmux                  tmux         tmux
+xclip         real-xclip  xclip             xclip                 xclip        xclip
+xvfb          Xvfb        xorg-server-xvfb  xorg-x11-server-Xvfb  xorg-server  Xvfb
+wl-clipboard  wl-paste    wl-clipboard      wl-clipboard          wl-clipboard wl-clipboard
+clang         apple-clt   -                 -                     -            Apple command-line tools (run: xcode-select --install)

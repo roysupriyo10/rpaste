@@ -143,7 +143,7 @@ sys.stdout.buffer.write(bytes.fromhex(match.group(1)))
         wl-paste -t image/png 2>/dev/null || die "no image in clipboard (wl-paste)"
       else
         local real_xclip
-        real_xclip=$(_find_real_xclip) || die "xclip is missing; run dotfiles/install.sh"
+        real_xclip=$(_find_real_xclip) || die "xclip is missing; run rpaste install"
         "$real_xclip" -selection clipboard -t image/png -o 2>/dev/null || die "no image in clipboard (xclip)"
       fi
       ;;
@@ -480,25 +480,6 @@ EOF
 
 _RPASTE_PROFILE_MARKER="# rpaste — load NSPasteboard shim in SSH sessions"
 
-_inject_env_install() {
-  local dylib="$RPASTE_STATE/rpaste-inject.dylib"
-  [ -f "$dylib" ] || return 0
-
-  local snippet
-  snippet=$(cmd_inject_env)
-
-  local rc="$HOME/.zshrc"
-  [ -f "$rc" ] || rc="$HOME/.bashrc"
-  [ -f "$rc" ] || rc="$HOME/.zshrc"
-
-  if grep -qF "$_RPASTE_PROFILE_MARKER" "$rc" 2>/dev/null; then
-    info "shell profile already has DYLD snippet ($rc)"
-  else
-    printf '\n%s\n' "$snippet" >> "$rc"
-    info "added DYLD snippet to $rc"
-  fi
-}
-
 _inject_env_remove() {
   for rc in "$HOME/.zshrc" "$HOME/.bashrc"; do
     [ -f "$rc" ] || continue
@@ -590,79 +571,7 @@ cmd_clean() {
 # ---------------------------------------------------------------------------
 
 cmd_install() {
-  local bin_dir="$HOME/.local/bin" profile=1 check=1 native=1
-  for arg in "$@"; do
-    case "$arg" in
-      --no-profile) profile=0 ;;
-      --no-check) check=0 ;;
-      --no-native) native=0 ;;
-      --*) die "unknown install option: $arg" ;;
-      *) bin_dir=$arg ;;
-    esac
-  done
-  local self
-  self=$(self_path)
-
-  ensure_dirs
-
-  # 1. Link rpaste into PATH
-  mkdir -p "$bin_dir"
-  local link="$bin_dir/rpaste"
-  if [ -L "$link" ] && [ "$(realpath "$link" 2>/dev/null)" = "$self" ]; then
-    info "rpaste already in $bin_dir"
-  elif [ -d "$link" ]; then
-    die "$link is a directory; refusing to nest the rpaste link inside it"
-  else
-    ln -sf "$self" "$link"
-    info "linked: $link → $self"
-  fi
-
-  # 2. Optional native setup (the dotfiles installer handles dependencies).
-  if [ "$native" = 1 ]; then
-    case "$(uname -s)" in
-    Linux)
-      cmd_shim_install "$bin_dir"
-      if [ -n "${WAYLAND_DISPLAY:-}" ]; then
-        command -v wl-paste >/dev/null 2>&1 \
-          || info "warning: wl-paste not found (sudo apt install wl-clipboard)"
-      fi
-      ;;
-    Darwin)
-      cmd_inject_build
-      [ "$profile" = 0 ] || _inject_env_install
-      ;;
-  esac
-  fi
-
-  # 3. Verify SSH reverse access (if in an SSH session)
-  if [ "$check" = 0 ]; then
-    info "setup complete"
-    return
-  elif [ -n "${SSH_CONNECTION:-}" ]; then
-    local ip host
-    ip=$(ssh_source_ip)
-    host=$(resolve_host "$ip")
-    info "SSH source detected: $host ($ip)"
-    info "testing reverse SSH..."
-    if ssh -o BatchMode=yes -o ConnectTimeout=3 "$host" 'echo ok' >/dev/null 2>&1; then
-      info "reverse SSH to $host: ok"
-      if ssh -o BatchMode=yes -o ConnectTimeout=3 "$host" '
-        command -v rpaste >/dev/null 2>&1 || [ -x "$HOME/.local/bin/rpaste" ]
-      ' 2>/dev/null; then
-        info "rpaste on $host: found"
-      else
-        info "warning: rpaste not found on $host"
-        info "  install rpaste on $host too (it needs 'rpaste get' to extract clipboard)"
-      fi
-    else
-      info "warning: reverse SSH to $host failed"
-      info "  rpaste needs SSH access back to your local machine"
-    fi
-  else
-    info "not in SSH session — this machine is the clipboard source"
-  fi
-
-  info "done. run 'rpaste status' to verify."
+  exec "$(dirname "$(self_path)")/install.sh" "$@"
 }
 
 # ---------------------------------------------------------------------------
@@ -691,11 +600,19 @@ cmd_uninstall() {
   # Remove DYLD snippet from shell profile
   _inject_env_remove
 
-  # Remove rpaste link (but not the repo itself)
-  if [ -L "$bin_dir/rpaste" ]; then
-    rm -f "$bin_dir/rpaste"
-    info "removed rpaste from $bin_dir"
-  fi
+  # Remove the links install.sh made (but not the repo itself)
+  local link root
+  root=$(dirname "$(self_path)")
+  for link in "$bin_dir/rpaste" "$bin_dir/ssh" "$bin_dir/rssh" \
+              "$HOME"/.config/rpaste/*.sh "$HOME"/.config/rpaste/*.conf \
+              "$HOME"/.config/rpaste/agents/*.conf; do
+    case "$(readlink "$link" 2>/dev/null || true)" in
+      "$root"/*)
+        rm -f "$link"
+        info "removed $link"
+        ;;
+    esac
+  done
 
   info "uninstalled. state dir left at $RPASTE_STATE (remove manually if desired)."
 }
@@ -711,8 +628,8 @@ rpaste — content bridge for pasting images into terminal agents over SSH
 Usage: rpaste <command> [args]
 
 Commands:
-  install          One-time setup: link into PATH, build dylib, install shims
-  uninstall        Remove shims, DYLD snippet, and PATH link
+  install          Run install.sh: set up or repair everything (--check only reports)
+  uninstall        Remove shims, DYLD snippet, and the installed links
   get              Extract clipboard image → stdout (run on machine with display)
   stage            Read image from stdin → staging dir, print path
   pull [host]      Pull clipboard image from SSH source (or given host) → stage
@@ -729,10 +646,10 @@ Commands:
   clean [N]        Remove old staged images, keeping N most recent (default 10)
 
 Workflow:
-  1. Connect with rssh user@host (or use existing reverse SSH access).
+  1. Connect with ssh user@host (the tunnel is automatic).
   2. Start Claude Code, Codex, or Antigravity inside tmux; copy an image locally.
   3. Ctrl+V uses @rpaste-method; prefix+v forces path; prefix+V forces native.
-  Native support is optional: dotfiles/install.sh --rpaste-native, restart agent.
+  Native support is optional: install.sh --path-only skips it.
 EOF
   return 0
 }
