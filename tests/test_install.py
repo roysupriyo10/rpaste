@@ -154,18 +154,23 @@ class InstallTests(unittest.TestCase):
         self.config.write_text(
             "modules core shell tmux native-linux native-macos\nagents claude\n"
         )
-        result = self.run_install("--list", "--skip", "tmux,native-linux")
+        native = "native-macos" if sys.platform == "darwin" else "native-linux"
+        result = self.run_install("--list", "--skip", "tmux")
         self.assertEqual(result.returncode, 0, result.stderr)
         lines = {line.split()[0]: line for line in result.stdout.splitlines()[1:]}
         self.assertIn("off: skipped", lines["tmux"])
-        self.assertIn("off: skipped", lines["native-linux"])
+        self.assertIn(" on ", lines[native] + " ")
+        path_only = self.run_install("--list", "--path-only")
+        path_only_lines = {line.split()[0]: line for line in path_only.stdout.splitlines()[1:]}
+        self.assertIn("off: skipped", path_only_lines[native])
         self.assertIn("off: not declared", lines["ssh"])
         other = "Linux" if sys.platform == "darwin" else "Darwin"
         unfitting = "native-linux" if sys.platform == "darwin" else "native-macos"
         self.assertIn(f"off: only for {other}", lines[unfitting])
         self.assertIn(" on ", lines["shell"] + " ")
-        result = self.run_install("--skip", "tmux", "--path-only")
+        self.run_install("--skip", "tmux", "--path-only")
         self.assertFalse((self.home / ".config/rpaste/tmux.conf").exists())
+        self.assertTrue((self.home / ".config/rpaste/shell.sh").is_symlink())
 
     def test_deps_names_the_packages_for_this_package_manager(self):
         result = self.run_install("--deps")
